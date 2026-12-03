@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0GtfsydBJ1uQ+yZYVJmkmGopoGSKKUnJNXXrf804OJ0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WCqASYEyPEWUPNkXDYXvqYhfHi9CYhdHnhdU0nij75M='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>随记｜亚得里亚海巡礼</title>
@@ -32,7 +32,6 @@ td:nth-child(n+6):nth-child(-n+9),th:nth-child(n+6):nth-child(-n+9){text-align:r
 <a href="./#quick-reference">← 返回行程速查</a>
 <header class="hero"><h1>随记</h1><p>亚得里亚海巡礼</p></header>
 <form class="panel" id="access">
-<label for="bundle">加密档案</label><input id="bundle" type="file" accept=".json,application/json" required>
 <label for="code">解锁码</label><input id="code" type="password" autocomplete="off" required>
 <button type="submit">解锁</button>
 <p class="status" id="message" role="status"></p>
@@ -52,6 +51,7 @@ td:nth-child(n+6):nth-child(-n+9),th:nth-child(n+6):nth-child(-n+9){text-align:r
 </section>
 <noscript><p>请在 Safari 或其他浏览器中打开此网页。</p></noscript>
 </main>
+<script id="archive" type="application/json">{"version":1,"salt":"0I4jZ2G5P6/5gG+y1OyLcg==","iv":"716NCd865TBtc6Ka","payload":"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"}</script>
 <script>
 const byId = id => document.getElementById(id);
 const access = byId('access');
@@ -112,8 +112,7 @@ access.addEventListener('submit', async event => {
   button.disabled = true;
   message.textContent = '正在解锁…';
   try {
-    const file = byId('bundle').files[0];
-    const bundle = JSON.parse(await file.text());
+    const bundle = JSON.parse(byId('archive').textContent);
     if (bundle.version !== 1) throw Error('Unsupported archive');
     const input = new TextEncoder().encode(byId('code').value.trim());
     const material = await crypto.subtle.importKey('raw', input, 'PBKDF2', false, ['deriveKey']);
@@ -127,7 +126,7 @@ access.addEventListener('submit', async event => {
     ledger.hidden = false;
     byId('lock').focus();
   } catch {
-    message.textContent = '解锁失败。请检查档案文件和解锁码。';
+    message.textContent = '解锁失败。请检查解锁码。';
   } finally {
     button.disabled = false;
   }
