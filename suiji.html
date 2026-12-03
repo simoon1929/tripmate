@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0GtfsydBJ1uQ+yZYVJmkmGopoGSKKUnJNXXrf804OJ0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>随记｜亚得里亚海巡礼</title>
+<style>
+:root{color-scheme:light;--ink:#173a43;--muted:#50666b;--paper:#f4f1eb;--line:#d6dfd9}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:#223339;font:16px/1.65 system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:30px 20px 60px}a{color:var(--ink);text-underline-offset:4px}
+.hero{margin:20px 0 24px;padding:28px clamp(20px,5vw,56px);background:var(--ink);color:#fff;border-radius:17px}
+.hero h1{font:clamp(32px,6vw,50px)/1.2 Georgia,serif;margin:0}.hero p{margin:8px 0 0;color:#d6e3e1}
+.panel,.stat{background:#fffdf9;border:1px solid var(--line);border-radius:12px;padding:20px}
+form{max-width:530px}label{display:block;font-weight:650;margin:12px 0 4px}input,select,button{font:inherit;max-width:100%;padding:8px 10px;border:1px solid #8aa2a1;border-radius:7px;background:white;color:var(--ink)}
+input[type=password]{width:100%}button{background:var(--ink);color:white;cursor:pointer}form button{margin-top:14px}button:disabled{opacity:.65}
+.status,.note{color:var(--muted);font-size:.91rem}.status:empty{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}.bar h2{margin:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.stat span{display:block;color:var(--muted);font-size:.85rem}.stat strong{font-size:1.35rem}
+.scroller{overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:16px}
+table{border-collapse:collapse;width:100%;min-width:1020px;background:#fffdf9;font-size:.9rem}
+th,td{padding:11px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid #e1e8e3}th{background:#e9f0ed;color:var(--ink)}
+td:nth-child(n+6):nth-child(-n+9),th:nth-child(n+6):nth-child(-n+9){text-align:right;font-variant-numeric:tabular-nums}
+.filter{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filter label{margin-top:0}.filter p{margin-left:auto;margin-bottom:8px}
+@media(max-width:560px){main{padding:20px 14px 45px}.panel{padding:14px}.stat{padding:12px}.filter p{margin-left:0}}
+</style>
+</head>
+<body><main>
+<a href="./#quick-reference">← 返回行程速查</a>
+<header class="hero"><h1>随记</h1><p>亚得里亚海巡礼</p></header>
+<form class="panel" id="access">
+<label for="bundle">加密档案</label><input id="bundle" type="file" accept=".json,application/json" required>
+<label for="code">解锁码</label><input id="code" type="password" autocomplete="off" required>
+<button type="submit">解锁</button>
+<p class="status" id="message" role="status"></p>
+</form>
+<section id="ledger" hidden class="panel">
+<div class="bar"><h2>返利追踪</h2><button id="lock" type="button">锁定</button></div>
+<div class="stats" id="stats"></div>
+<div class="filter">
+<div><label for="platform">返利平台</label><select id="platform"><option value="">全部平台</option><option>TCB 国区</option><option>TCB 美区</option></select></div>
+<div><label for="category">订单类型</label><select id="category"><option value="">全部类型</option><option>酒店</option><option>航空</option><option>旅行平台</option></select></div>
+<p class="note" id="count" aria-live="polite"></p>
+</div>
+<div class="scroller" tabindex="0" role="region" aria-label="返利订单表">
+<table><thead><tr><th scope="col">下单日期</th><th scope="col">返利平台</th><th scope="col">下单平台／商户</th><th scope="col">订单</th><th scope="col">订单编号</th><th scope="col">订单原金额</th><th scope="col">平台追踪金额</th><th scope="col">返利比例</th><th scope="col">估算返利</th><th scope="col">平台状态</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<p class="note">酒店订单原金额按凭证抵扣前金额记录。估算按平台追踪金额逐笔计算，实际返利以平台确认金额为准。</p>
+</section>
+<noscript><p>请在 Safari 或其他浏览器中打开此网页。</p></noscript>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const access = byId('access');
+const ledger = byId('ledger');
+const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+const currency = (cents, code) => new Intl.NumberFormat('en-US', {style:'currency', currency:code}).format(cents / 100);
+let orders = [];
+function totalByCurrency(records, field, amount) {
+  const sums = new Map();
+  for (const record of records) {
+    const code = record[field].currency;
+    sums.set(code, (sums.get(code) || 0) + amount(record));
+  }
+  return [...sums].map(([code, cents]) => currency(cents, code)).join(' / ') || '—';
+}
+function estimate(record) {
+  return Math.round(record.tracked.cents * record.rate / 100);
+}
+function render() {
+  const platform = byId('platform').value;
+  const category = byId('category').value;
+  const records = orders.filter(record =>
+    (!platform || record.platform === platform) && (!category || record.category === category));
+  byId('count').textContent = `${records.length} 笔订单 · 手机可横向滑动查看完整表格`;
+  const stats = [
+    ['订单原金额合计', totalByCurrency(records, 'original', record => record.original.cents)],
+    ['平台追踪金额合计', totalByCurrency(records, 'tracked', record => record.tracked.cents)],
+    ['估算返利合计', totalByCurrency(records, 'tracked', estimate)]
+  ];
+  byId('stats').replaceChildren(...stats.map(([label, value]) => {
+    const card = document.createElement('div');
+    card.className = 'stat';
+    const title = document.createElement('span');
+    const sum = document.createElement('strong');
+    title.textContent = label;
+    sum.textContent = value;
+    card.append(title, sum);
+    return card;
+  }));
+  byId('rows').replaceChildren(...records.map(record => {
+    const row = document.createElement('tr');
+    const values = [record.date, record.platform, record.merchant, record.description, record.reference,
+      currency(record.original.cents, record.original.currency), currency(record.tracked.cents, record.tracked.currency),
+      `${record.rate}%`, currency(estimate(record), record.tracked.currency),
+      `${record.status} · ${currency(record.reportedCents, record.tracked.currency)}`];
+    for (const value of values) row.insertCell().textContent = value;
+    return row;
+  }));
+}
+access.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = access.querySelector('button');
+  const message = byId('message');
+  if (!globalThis.crypto?.subtle) {
+    message.textContent = '请使用网址栏中的 HTTPS 发布页打开。';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = '正在解锁…';
+  try {
+    const file = byId('bundle').files[0];
+    const bundle = JSON.parse(await file.text());
+    if (bundle.version !== 1) throw Error('Unsupported archive');
+    const input = new TextEncoder().encode(byId('code').value.trim());
+    const material = await crypto.subtle.importKey('raw', input, 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:decode(bundle.salt), iterations:600000, hash:'SHA-256'}, material, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    const plaintext = await crypto.subtle.decrypt({name:'AES-GCM', iv:decode(bundle.iv)}, key, decode(bundle.payload));
+    orders = JSON.parse(new TextDecoder().decode(plaintext));
+    render();
+    message.textContent = '';
+    byId('code').value = '';
+    access.hidden = true;
+    ledger.hidden = false;
+    byId('lock').focus();
+  } catch {
+    message.textContent = '解锁失败。请检查档案文件和解锁码。';
+  } finally {
+    button.disabled = false;
+  }
+});
+for (const id of ['platform', 'category']) byId(id).addEventListener('change', render);
+byId('lock').addEventListener('click', () => {
+  orders = [];
+  for (const id of ['rows', 'stats', 'count']) byId(id).replaceChildren();
+  for (const id of ['platform', 'category']) byId(id).value = '';
+  ledger.hidden = true;
+  access.hidden = false;
+  byId('code').focus();
+});
+</script>
+</body></html>
