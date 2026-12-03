@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WCqASYEyPEWUPNkXDYXvqYhfHi9CYhdHnhdU0nij75M='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ymjgF0Nzo1wqQhTAhdHTkAjgdqS4GKudBhWwWZqYs7w='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>随记｜亚得里亚海巡礼</title>
@@ -26,6 +26,10 @@ th,td{padding:11px 10px;text-align:left;white-space:nowrap;border-bottom:1px sol
 td:nth-child(n+6):nth-child(-n+9),th:nth-child(n+6):nth-child(-n+9){text-align:right;font-variant-numeric:tabular-nums}
 .filter{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.filter label{margin-top:0}.filter p{margin-left:auto;margin-bottom:8px}
 @media(max-width:560px){main{padding:20px 14px 45px}.panel{padding:14px}.stat{padding:12px}.filter p{margin-left:0}}
+td:nth-child(5){white-space:normal;overflow-wrap:anywhere;min-width:155px;max-width:190px}
+#reference-check{margin-top:16px}#reference-check summary{cursor:pointer;font-weight:650}
+.reference-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.reference-groups code{overflow-wrap:anywhere}.reference-groups li{margin-bottom:6px}
 </style>
 </head>
 <body><main>
@@ -47,6 +51,7 @@ td:nth-child(n+6):nth-child(-n+9),th:nth-child(n+6):nth-child(-n+9){text-align:r
 <div class="scroller" tabindex="0" role="region" aria-label="返利订单表">
 <table><thead><tr><th scope="col">下单日期</th><th scope="col">返利平台</th><th scope="col">下单平台／商户</th><th scope="col">订单</th><th scope="col">订单编号</th><th scope="col">订单原金额</th><th scope="col">平台追踪金额</th><th scope="col">返利比例</th><th scope="col">估算返利</th><th scope="col">平台状态</th></tr></thead><tbody id="rows"></tbody></table>
 </div>
+<details id="reference-check" hidden><summary>土航编号核对 · TCB 美区与国区</summary><p class="note">美区截图隐藏了编号前缀，国区编号包含土航订位代号。现有编号无法逐笔配对。下方按区站列出，国区记录仅供核对。</p><div id="reference-groups" class="reference-groups"></div></details>
 <p class="note">酒店订单原金额按凭证抵扣前金额记录。估算按平台追踪金额逐笔计算，实际返利以平台确认金额为准。</p>
 </section>
 <noscript><p>请在 Safari 或其他浏览器中打开此网页。</p></noscript>
@@ -70,11 +75,42 @@ function totalByCurrency(records, field, amount) {
 function estimate(record) {
   return Math.round(record.tracked.cents * record.rate / 100);
 }
+function renderReferences(records) {
+  const supplement = orders.find(record => record.alternateBatch)?.alternateBatch;
+  const usRecords = records.filter(record => record.category === '航空' &&
+    record.platform === 'TCB 美区' && record.merchant === 'Turkish Airlines');
+  const panel = byId('reference-check');
+  const groups = byId('reference-groups');
+  panel.hidden = !supplement || !usRecords.length;
+  if (panel.hidden) {
+    groups.replaceChildren();
+    return;
+  }
+  groups.replaceChildren(...[
+    ['TCB 美区 · 截图可见部分', usRecords.map(record => record.reference)],
+    ['TCB 国区 · 追踪编号', supplement.references]
+  ].map(([title, references]) => {
+    const group = document.createElement('div');
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const list = document.createElement('ul');
+    for (const reference of references) {
+      const item = document.createElement('li');
+      const code = document.createElement('code');
+      code.textContent = reference;
+      item.append(code);
+      list.append(item);
+    }
+    group.append(heading, list);
+    return group;
+  }));
+}
 function render() {
   const platform = byId('platform').value;
   const category = byId('category').value;
   const records = orders.filter(record =>
     (!platform || record.platform === platform) && (!category || record.category === category));
+  renderReferences(records);
   byId('count').textContent = `${records.length} 笔订单 · 手机可横向滑动查看完整表格`;
   const stats = [
     ['订单原金额合计', totalByCurrency(records, 'original', record => record.original.cents)],
@@ -134,7 +170,7 @@ access.addEventListener('submit', async event => {
 for (const id of ['platform', 'category']) byId(id).addEventListener('change', render);
 byId('lock').addEventListener('click', () => {
   orders = [];
-  for (const id of ['rows', 'stats', 'count']) byId(id).replaceChildren();
+  for (const id of ['rows', 'stats', 'count', 'reference-groups']) byId(id).replaceChildren();
   for (const id of ['platform', 'category']) byId(id).value = '';
   ledger.hidden = true;
   access.hidden = false;
